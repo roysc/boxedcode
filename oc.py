@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Run one rootless OpenCode container per project."""
+
+import argparse
+import hashlib
+import os
+import secrets
+import subprocess
+import sys
+from pathlib import Path
+
+
+def podman(*args, capture=False, check=True):
+    return subprocess.run(
+        ["podman", *map(str, args)], check=check, text=True,
+        stdout=subprocess.PIPE if capture else None,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=[
+        "up", "stop", "remove", "logs", "shell", "connect",
+    ])
+    parser.add_argument("project", nargs="?", default=".")
+    parser.add_argument("--image", default="localhost/opencode-dev:2.2.5")
+    parser.add_argument("--port", type=int, default=0)
+    args = parser.parse_args()
+    project = Path(args.project).resolve(strict=True)
+    if not project.is_dir() or project == Path.home():
+        parser.error("Select a project directory, not your home")
+    if not 0 <= args.port <= 65535:
+        parser.error("Invalid port")
+    key = hashlib.sha256(str(project).encode()).hexdigest()[:16]
+    name = f"opencode-{key}"
+    home = str(Path.home())
+    config = Path(os.environ.get(
+        "OPENCODE_HOST_CONFIG", str(Path.home() / ".config/opencode"),
+    )).resolve()
+    agents = Path.home() / ".config/agents"
+    state = Path(os.environ.get(
+        "OPENCODE_HOST_STATE", str(Path.home() / ".local/state/opencode-podman"),
+    )) / key
+    credentials = state / "server.env"
+    if state.resolve().is_relative_to(project):
+        parser.error("Credential storage must be outside the project")
+
+    if args.action == "up":
+        rootless = podman("info", "--format", "{{.Host.Security.Rootless}}",
+                          capture=True).stdout.strip()
+        if rootless != "true":
+            parser.error("Rootless Podman required")
+        for directory in (config, agents):
+            if not directory.is_dir():
+                parser.error(f"Missing directory: {directory}")
+        state.mkdir(parents=True, exist_ok=True, mode=0o700)
+        state.chmod(0o700)
+        if not credentials.exists():
+            descriptor = os.open(
+                credentials, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+            )
+            with os.fdopen(descriptor, "w") as stream:
+                stream.write(f"OPENCODE_PASSWORD={secrets.token_urlsafe(32)}\n")
+        exists = podman("container", "exists", name, check=False).returncode
+        if exists not in (0, 1):
+            raise RuntimeError("Container lookup failed")
+        if exists == 0:
+            podman("rm", "--force", name)
+        podman(
+            "run", "--detach", "--name", name,
+            "--label", f"local.opencode.project={project}",
+            "--userns=keep-id:uid=1000,gid=1000", "--user=1000:1000",
+            "--cap-drop=all", "--security-opt=no-new-privileges",
+            "--read-only", "--tmpfs=/tmp:rw,nosuid,nodev,size=1g",
+            "--pids-limit=512", "--memory=4g", "--cpus=4",
+            "--env", f"HOME={home}",
+            "--env", f"XDG_CONFIG_HOME={home}/.config",
+            "--env", f"XDG_DATA_HOME={home}/.local/share",
+            "--env", f"XDG_STATE_HOME={home}/.local/state",
+            "--env", f"XDG_CACHE_HOME={home}/.cache",
+            "--env-file", credentials,
+            "--publish", f"127.0.0.1:{args.port or ''}:4096",
+            "--volume", f"{name}-home:{home}:U",
+            "--volume", f"{config}:{home}/.config/opencode:ro",
+            "--volume", f"{agents}:{home}/.config/agents:ro",
+            "--volume", f"{project}:/workspace:rw",
+            "--workdir=/workspace", args.image,
+        )
+        print("Server starting; inspect logs before connecting")
+        print(podman("port", name, "4096/tcp", capture=True).stdout.strip())
+    elif args.action == "stop":
+        podman("stop", name)
+    elif args.action == "remove":
+        podman("rm", "--force", name)
+    elif args.action == "logs":
+        podman("logs", "--follow", name)
+    elif args.action == "shell":
+        podman("exec", "--interactive", "--tty", name, "bash")
+    elif args.action == "connect":
+        address = podman("port", name, "4096/tcp", capture=True).stdout.strip()
+        password = credentials.read_text().strip().split("=", 1)[1]
+        print(f"Server: http://{address}")
+        print("Username: opencode")
+        print(f"Password: {password}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
+        sys.exit(str(error))

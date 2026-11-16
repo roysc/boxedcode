@@ -1,0 +1,123 @@
+# OpenCode in rootless Podman
+
+A shared development image, one server container per project, and Desktop
+connecting over localhost. Requires Python 3.9+ and rootless Podman.
+
+## Build
+
+On macOS, install Podman and initialize a rootless machine:
+
+```sh
+brew install podman
+podman machine init --rootful=false
+podman machine start
+podman info --format '{{.Host.Security.Rootless}}'
+```
+
+For an existing machine, stop it before changing its rootful setting:
+
+```sh
+podman machine stop
+podman machine set --rootful=false
+podman machine start
+```
+
+Build the pinned release, preferably matching Desktop:
+
+```sh
+./build.sh 2.2.5
+```
+
+The image uses the official `@opencode/cli` npm package on Debian with Node,
+Python, Git, SSH client, curl, and ripgrep. Add project toolchains to the
+Containerfile. The build runs `opencode --version` to catch installation errors.
+Version tags pin OpenCode; base tags and Debian packages remain mutable.
+Use image digests and package snapshots if exact rebuilds matter.
+
+## Daily use
+
+```sh
+./oc.py up /absolute/path/to/project
+./oc.py logs /absolute/path/to/project
+./oc.py connect /absolute/path/to/project
+```
+
+`connect` prints the URL, username, and password. Add that server in Desktop
+and open `/workspace`. Different projects use separate automatically assigned
+localhost ports. Use `--port 4096` for a stable port:
+
+```sh
+./oc.py up /absolute/path/to/project --port 4096
+./oc.py shell /absolute/path/to/project
+./oc.py stop /absolute/path/to/project
+./oc.py remove /absolute/path/to/project
+```
+
+`up` replaces the project's previous container, interrupting active sessions.
+The named home volume survives replacement and removal. `stop` preserves the
+container too. Reusing the same project path reuses its home and credentials.
+Moving a project creates a new identity. Volumes require separate manual deletion.
+
+For another release, specify its image when starting:
+
+```sh
+./build.sh 2.2.4
+./oc.py up /absolute/path/to/project --image localhost/opencode-dev:2.2.4
+```
+
+## Mounts and settings
+
+| Host source | Container destination | Access |
+| --- | --- | --- |
+| Selected project | `/workspace` | Read/write |
+| `~/.config/opencode` | Same absolute path | Read-only |
+| `~/.config/agents` | Same absolute path | Read-only |
+| Per-project named home volume | Host home path | Read/write |
+
+The container uses your host home path as `HOME`, backed by a named volume.
+Your actual host home is never mounted. Matching paths preserve absolute
+symlinks between the two config directories. Links elsewhere need explicit
+mounts; other host files are deliberately unavailable.
+
+The image loads `~/.config/agents/AGENTS.md` through a system `instructions`
+entry. Other `AGENTS*.md` files remain available for referenced instructions;
+they are not all injected into every session.
+
+Set `OPENCODE_HOST_CONFIG` to mount an alternative host config directory.
+Settings containing other host paths or macOS commands need container-specific
+values. The writable home keeps provider logins and session data per project;
+existing host provider credentials are not imported. Configure providers through
+the connected client. Read-only config prevents UI edits and may prevent plugins
+that install dependencies beside their configuration. Bake those dependencies
+into the image or use a dedicated container config directory.
+
+Server passwords live outside the project under
+`~/.local/state/opencode-podman`, with private permissions. Override that parent
+with `OPENCODE_HOST_STATE`. `connect` deliberately prints the password. Container
+environment inspection also exposes it to your host account.
+
+## Isolation
+
+The launcher requires rootless execution, maps your rootless account to UID
+1000, drops capabilities, prevents privilege escalation, and makes the image
+filesystem read-only. Project files, the container home, and temporary storage
+remain writable. Defaults limit each container to four CPUs, 4 GiB RAM, and
+512 processes. Podman's default seccomp policy remains enabled.
+
+The server listens on all container interfaces; only localhost is published.
+Outbound network access remains available for providers and dependencies.
+Containers may still reach host services and other containers over networking.
+Host credentials, SSH agents, and container sockets are not forwarded.
+
+The project mount exposes its files, including `.git` and project secrets.
+A separate clone provides stronger separation. Git worktrees whose `.git` points
+outside the mount need a different layout. Linux SELinux hosts may require
+appropriate bind-mount labels; these scripts do not relabel your shared configs.
+
+## Sources
+
+- [Official installation and images](https://opencode.ai/docs/)
+- [Server and client connections](https://opencode.ai/docs/cli/web)
+- [Configuration](https://opencode.ai/docs/config)
+- [Instruction files](https://opencode.ai/docs/instructions/)
+- [Podman runtime options](https://docs.podman.io/en/stable/markdown/podman-run.1.html)
