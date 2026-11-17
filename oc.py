@@ -18,25 +18,41 @@ def podman(*args, capture=False, check=True):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=[
-        "up", "stop", "remove", "logs", "shell", "connect",
-    ])
-    parser.add_argument("project", nargs="?", default=".")
-    parser.add_argument(
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="cli [project] -- [OpenCode flags]",
+    )
+    commands = parser.add_subparsers(dest="action", required=True)
+    up = commands.add_parser("up", help="Start or replace a project server")
+    up.add_argument(
         "--workspace", "-w", action="append", default=[], metavar="DIR",
         help="Mount another directory beside the project",
     )
-    parser.add_argument("--image", default="localhost/opencode-dev:2.2.5")
-    parser.add_argument("--port", type=int, default=0)
-    args = parser.parse_args()
+    up.add_argument("--image", default="localhost/opencode-dev:2.2.5")
+    up.add_argument("--port", type=int, default=0)
+    for command, help_text in (
+        ("stop", "Stop the project server"),
+        ("remove", "Remove the project container"),
+        ("logs", "Follow server logs"),
+        ("shell", "Open a shell in the container"),
+        ("connect", "Show server connection details"),
+        ("cli", "Connect the local OpenCode CLI"),
+    ):
+        commands.add_parser(command, help=help_text)
+    for command in commands.choices.values():
+        command.add_argument("project", nargs="?", default=".")
+    argv = sys.argv[1:]
+    extra = []
+    if "--" in argv:
+        separator = argv.index("--")
+        extra, argv = argv[separator + 1:], argv[:separator]
+    args = parser.parse_args(argv)
     project = Path(args.project).resolve(strict=True)
     if not project.is_dir() or project == Path.home():
         parser.error("Select a project directory, not your home")
-    if args.workspace and args.action != "up":
-        parser.error("Workspaces apply only to up")
     directories = [project]
-    directories.extend(Path(path).resolve(strict=True) for path in args.workspace)
+    if args.action == "up":
+        directories.extend(Path(path).resolve(strict=True) for path in args.workspace)
     names = set()
     mounts = []
     for directory in directories:
@@ -50,7 +66,7 @@ def main():
         mounts.extend([
             "--volume", f"{directory}:/workspace/{directory.name}:rw",
         ])
-    if not 0 <= args.port <= 65535:
+    if args.action == "up" and not 0 <= args.port <= 65535:
         parser.error("Invalid port")
     key = hashlib.sha256(str(project).encode()).hexdigest()[:16]
     name = f"opencode-{key}"
@@ -121,9 +137,16 @@ def main():
         podman("logs", "--follow", name)
     elif args.action == "shell":
         podman("exec", "--interactive", "--tty", name, "bash")
-    elif args.action == "connect":
+    elif args.action in ("connect", "cli"):
         address = podman("port", name, "4096/tcp", capture=True).stdout.strip()
         password = credentials.read_text().strip().split("=", 1)[1]
+        if args.action == "cli":
+            environment = os.environ.copy()
+            environment["OPENCODE_PASSWORD"] = password
+            os.execvpe("opencode", [
+                "opencode", "--server", f"http://{address}",
+                *extra, str(project),
+            ], environment)
         print(f"Server: http://{address}")
         print("Username: opencode")
         print(f"Password: {password}")

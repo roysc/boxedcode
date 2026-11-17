@@ -17,6 +17,7 @@ Behind a proxy, run `./proxy.sh` after starting the VM, before building.  Repeat
 ```sh
 ./oc.py up projects/P -w clones/Q
 ./oc.py connect projects/P
+./oc.py cli projects/P
 ./oc.py logs projects/P
 ./oc.py shell projects/P
 ./oc.py stop projects/P
@@ -24,6 +25,8 @@ Behind a proxy, run `./proxy.sh` after starting the VM, before building.  Repeat
 ```
 
 Add the URL and credentials printed by `connect` to Desktop.  Open `/workspace/P`; sibling workspace Q is at `/workspace/Q`.  Repeat `-w` for more directories; names must be unique.
+
+`cli` requires a local OpenCode CLI supporting `--server`. The wrapper supplies the project's server URL, password, and host directory. Pass interactive flags such as `--continue`, `--session`, or `--prompt` after `--`, as in `./oc.py cli projects/P -- --continue`.
 
 `up` replaces the container. Supply all extra workspaces each time.  Ports are assigned automatically; use `--port 4096` for a fixed port.  To change versions, use matching build and image arguments:
 
@@ -36,6 +39,7 @@ Add the URL and credentials printed by `connect` to Desktop.  Open `/workspace/P
 
 - Projects and extra workspaces are writable under `/workspace/<name>`.
 - Host `~/.config/opencode` and `~/.config/agents` mount read-only at matching absolute paths, preserving symlinks. The base `AGENTS.md` loads automatically.
+- User git config mounts read-only at `~/.gitconfig` and `~/.config/git` when present, so Git's own precedence applies in the container.
 - `container-instructions.md` mounts read-only at `/workspace/AGENTS.md` and loads through configured instructions, since discovery stops at the project root. Edit it to change container guidance.
 - Each project's persistent home volume stores conversations and provider credentials in `~/.local/share/opencode`, including `opencode.db`.  Removing containers preserves it; deleting the volume or VM does not.
 - Server passwords live on the host in `~/.local/state/opencode-podman`.
