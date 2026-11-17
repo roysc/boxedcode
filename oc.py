@@ -75,6 +75,8 @@ def main():
         "OPENCODE_HOST_CONFIG", str(Path.home() / ".config/opencode"),
     )).resolve()
     agents = Path.home() / ".config/agents"
+    gitconfig = Path.home() / ".gitconfig"
+    gitconfig_dir = Path.home() / ".config/git"
     instructions = Path(__file__).resolve().parent / "container-instructions.md"
     state = Path(os.environ.get(
         "OPENCODE_HOST_STATE", str(Path.home() / ".local/state/opencode-podman"),
@@ -93,6 +95,18 @@ def main():
                 parser.error(f"Missing directory: {directory}")
         if not instructions.is_file():
             parser.error(f"Missing instruction file: {instructions}")
+        git_mounts = []
+        for source, target, is_dir in (
+            (gitconfig_dir, f"{home}/.config/git", True),
+            (gitconfig, f"{home}/.gitconfig", False),
+        ):
+            if not source.exists():
+                continue
+            if source.is_dir() != is_dir:
+                parser.error(f"Unexpected git config type: {source}")
+            if ":" in str(source) or ":" in str(source.resolve()):
+                parser.error(f"Git config path cannot contain colons: {source}")
+            git_mounts.extend(["--volume", f"{source}:{target}:ro"])
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         state.chmod(0o700)
         if not credentials.exists():
@@ -123,6 +137,7 @@ def main():
             "--volume", f"{name}-home:{home}:U",
             "--volume", f"{config}:{home}/.config/opencode:ro",
             "--volume", f"{agents}:{home}/.config/agents:ro",
+            *git_mounts,
             "--volume", f"{instructions}:/workspace/AGENTS.md:ro",
             *mounts,
             "--workdir", f"/workspace/{project.name}", args.image,
