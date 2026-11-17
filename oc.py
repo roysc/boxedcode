@@ -42,8 +42,8 @@ def main():
     for directory in directories:
         if not directory.is_dir() or directory == Path.home().resolve():
             parser.error("Select workspace directories, not your home")
-        if not directory.name or directory.name in names:
-            parser.error("Workspace directory names must be unique")
+        if not directory.name or directory.name in names or directory.name == "AGENTS.md":
+            parser.error("Workspace names must be unique and avoid AGENTS.md")
         if ":" in str(directory):
             parser.error("Workspace paths cannot contain colons")
         names.add(directory.name)
@@ -59,6 +59,7 @@ def main():
         "OPENCODE_HOST_CONFIG", str(Path.home() / ".config/opencode"),
     )).resolve()
     agents = Path.home() / ".config/agents"
+    instructions = Path(__file__).resolve().parent / "container-instructions.md"
     state = Path(os.environ.get(
         "OPENCODE_HOST_STATE", str(Path.home() / ".local/state/opencode-podman"),
     )) / key
@@ -74,6 +75,8 @@ def main():
         for directory in (config, agents):
             if not directory.is_dir():
                 parser.error(f"Missing directory: {directory}")
+        if not instructions.is_file():
+            parser.error(f"Missing instruction file: {instructions}")
         state.mkdir(parents=True, exist_ok=True, mode=0o700)
         state.chmod(0o700)
         if not credentials.exists():
@@ -104,6 +107,7 @@ def main():
             "--volume", f"{name}-home:{home}:U",
             "--volume", f"{config}:{home}/.config/opencode:ro",
             "--volume", f"{agents}:{home}/.config/agents:ro",
+            "--volume", f"{instructions}:/workspace/AGENTS.md:ro",
             *mounts,
             "--workdir", f"/workspace/{project.name}", args.image,
         )

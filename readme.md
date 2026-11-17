@@ -36,6 +36,7 @@ Add the URL and credentials printed by `connect` to Desktop.  Open `/workspace/P
 
 - Projects and extra workspaces are writable under `/workspace/<name>`.
 - Host `~/.config/opencode` and `~/.config/agents` mount read-only at matching absolute paths, preserving symlinks. The base `AGENTS.md` loads automatically.
+- `container-instructions.md` mounts read-only at `/workspace/AGENTS.md` and loads through configured instructions, since discovery stops at the project root. Edit it to change container guidance.
 - Each project's persistent home volume stores conversations and provider credentials in `~/.local/share/opencode`, including `opencode.db`.  Removing containers preserves it; deleting the volume or VM does not.
 - Server passwords live on the host in `~/.local/state/opencode-podman`.
 

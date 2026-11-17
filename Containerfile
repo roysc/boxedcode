@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN npm install --global "@opencode/cli@${OPENCODE_VERSION}" \
     && opencode --version
 RUN mkdir -p /etc/opencode && printf '%s\n' \
-    '{"instructions":["~/.config/agents/AGENTS.md"]}' \
+    '{"instructions":["~/.config/agents/AGENTS.md","/workspace/AGENTS.md"]}' \
     > /etc/opencode/opencode.json
 USER node
 WORKDIR /workspace
