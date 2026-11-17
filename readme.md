@@ -34,6 +34,29 @@ Containerfile. The build runs `opencode --version` to catch installation errors.
 Version tags pin OpenCode; base tags and Debian packages remain mutable.
 Use image digests and package snapshots if exact rebuilds matter.
 
+## Proxy setup
+
+On macOS, image pulls run in the VM's rootless Podman API service.
+Your terminal's proxy variables alone do not configure that service.
+After starting the machine with your proxy environment set, run:
+
+```sh
+./proxy.sh
+./build.sh
+```
+
+The helper imports the VM shell's HTTP/HTTPS proxy variables into its user
+service manager and restarts `podman.service`. This interrupts active API
+requests, including builds. Run it before building, and repeat after a VM
+restart or proxy change. It does not write persistent service configuration.
+
+Podman translates host loopback proxy addresses into
+`host.containers.internal` inside the VM. Check the VM's environment if the
+proxy changes; importing stale settings will faithfully preserve the problem.
+The proxy must be reachable from the VM. Build steps inherit the service's
+proxy variables, so registry pulls and package installation use the same route.
+Do not bake proxy addresses or credentials into the Containerfile.
+
 ## Daily use
 
 ```sh
