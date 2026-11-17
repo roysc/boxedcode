@@ -23,12 +23,33 @@ def main():
         "up", "stop", "remove", "logs", "shell", "connect",
     ])
     parser.add_argument("project", nargs="?", default=".")
+    parser.add_argument(
+        "--workspace", "-w", action="append", default=[], metavar="DIR",
+        help="Mount another directory beside the project",
+    )
     parser.add_argument("--image", default="localhost/opencode-dev:2.2.5")
     parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args()
     project = Path(args.project).resolve(strict=True)
     if not project.is_dir() or project == Path.home():
         parser.error("Select a project directory, not your home")
+    if args.workspace and args.action != "up":
+        parser.error("Workspaces apply only to up")
+    directories = [project]
+    directories.extend(Path(path).resolve(strict=True) for path in args.workspace)
+    names = set()
+    mounts = []
+    for directory in directories:
+        if not directory.is_dir() or directory == Path.home().resolve():
+            parser.error("Select workspace directories, not your home")
+        if not directory.name or directory.name in names:
+            parser.error("Workspace directory names must be unique")
+        if ":" in str(directory):
+            parser.error("Workspace paths cannot contain colons")
+        names.add(directory.name)
+        mounts.extend([
+            "--volume", f"{directory}:/workspace/{directory.name}:rw",
+        ])
     if not 0 <= args.port <= 65535:
         parser.error("Invalid port")
     key = hashlib.sha256(str(project).encode()).hexdigest()[:16]
@@ -42,8 +63,8 @@ def main():
         "OPENCODE_HOST_STATE", str(Path.home() / ".local/state/opencode-podman"),
     )) / key
     credentials = state / "server.env"
-    if state.resolve().is_relative_to(project):
-        parser.error("Credential storage must be outside the project")
+    if any(state.resolve().is_relative_to(path) for path in directories):
+        parser.error("Credential storage must be outside mounted workspaces")
 
     if args.action == "up":
         rootless = podman("info", "--format", "{{.Host.Security.Rootless}}",
@@ -83,8 +104,8 @@ def main():
             "--volume", f"{name}-home:{home}:U",
             "--volume", f"{config}:{home}/.config/opencode:ro",
             "--volume", f"{agents}:{home}/.config/agents:ro",
-            "--volume", f"{project}:/workspace:rw",
-            "--workdir=/workspace", args.image,
+            *mounts,
+            "--workdir", f"/workspace/{project.name}", args.image,
         )
         print("Server starting; inspect logs before connecting")
         print(podman("port", name, "4096/tcp", capture=True).stdout.strip())

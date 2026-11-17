@@ -66,7 +66,7 @@ Do not bake proxy addresses or credentials into the Containerfile.
 ```
 
 `connect` prints the URL, username, and password. Add that server in Desktop
-and open `/workspace`. Different projects use separate automatically assigned
+and open `/workspace/<project-name>`. Different projects use separate automatically assigned
 localhost ports. Use `--port 4096` for a stable port:
 
 ```sh
@@ -88,11 +88,40 @@ For another release, specify its image when starting:
 ./oc.py up /absolute/path/to/project --image localhost/opencode-dev:2.2.4
 ```
 
+## Additional workspaces
+
+```sh
+./oc.py up projects/P -w clones/Q -w libraries/R
+```
+
+The main project mounts at `/workspace/P`, which is also the working directory.
+Additional directories mount at `/workspace/Q` and `/workspace/R`. All are
+writable. Repeat `--workspace` or `-w` for each sibling. Directory names must
+be unique, including the main project name. Symlinks resolve before naming.
+
+Pass the complete workspace list each time you run `up`; omitted mounts are
+removed when the container is replaced. Container identity and its home volume
+depend only on the main project's host path. Other lifecycle commands need
+only that path. Existing containers retain their layout until recreated.
+
+## Conversation storage
+
+Conversations and provider credentials live in the project's named home volume,
+under `~/.local/share/opencode`, including `opencode.db`. They are separate from
+the read-only host configuration. The named volume lives in Podman's storage
+inside its VM on macOS; it survives container replacement and removal.
+Deleting the volume or VM deletes that data unless backed up.
+
+Project paths are part of session context. Sessions previously created for
+`/workspace` remain in the database, but changing the project path to
+`/workspace/<project-name>` may change which sessions appear for that project.
+
 ## Mounts and settings
 
 | Host source | Container destination | Access |
 | --- | --- | --- |
-| Selected project | `/workspace` | Read/write |
+| Selected project | `/workspace/<project-name>` | Read/write |
+| Additional workspaces | `/workspace/<directory-name>` | Read/write |
 | `~/.config/opencode` | Same absolute path | Read-only |
 | `~/.config/agents` | Same absolute path | Read-only |
 | Per-project named home volume | Host home path | Read/write |
