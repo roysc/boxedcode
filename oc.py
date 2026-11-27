@@ -7,6 +7,7 @@ import os
 import secrets
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -82,6 +83,9 @@ def main():
         "OPENCODE_HOST_STATE", str(Path.home() / ".local/state/opencode-podman"),
     )) / key
     credentials = state / "server.env"
+    data = state / "data"
+    if ":" in str(state.resolve()):
+        parser.error("State paths cannot contain colons")
     if any(state.resolve().is_relative_to(path) for path in directories):
         parser.error("Credential storage must be outside mounted workspaces")
 
@@ -118,6 +122,34 @@ def main():
         exists = podman("container", "exists", name, check=False).returncode
         if exists not in (0, 1):
             raise RuntimeError("Container lookup failed")
+        if data.exists() and not data.is_dir():
+            parser.error("Data storage must be a directory")
+        if not data.exists():
+            volume = podman(
+                "volume", "exists", f"{name}-home", check=False,
+            ).returncode
+            if volume not in (0, 1):
+                raise RuntimeError("Volume lookup failed")
+            if exists == 0:
+                podman("stop", name)
+            with tempfile.TemporaryDirectory(
+                prefix=".data-", dir=state,
+            ) as temporary:
+                staging = Path(temporary) / "data"
+                staging.mkdir(mode=0o700)
+                if volume == 0:
+                    podman(
+                        "run", "--rm", "--network=none",
+                        "--userns=keep-id:uid=1000,gid=1000",
+                        "--user=1000:1000", "--cap-drop=all",
+                        "--security-opt=no-new-privileges", "--read-only",
+                        "--volume", f"{name}-home:/legacy:ro",
+                        "--volume", f"{staging.resolve()}:/data:rw",
+                        "--entrypoint", "sh", args.image, "-c",
+                        "if [ -d /legacy/.local/share/opencode ]; then "
+                        "cp -a /legacy/.local/share/opencode/. /data/; fi",
+                    )
+                staging.rename(data)
         if exists == 0:
             podman("rm", "--force", name)
         podman(
@@ -135,6 +167,7 @@ def main():
             "--env-file", credentials,
             "--publish", f"127.0.0.1:{args.port or ''}:4096",
             "--volume", f"{name}-home:{home}:U",
+            "--volume", f"{data.resolve()}:{home}/.local/share/opencode:rw",
             "--volume", f"{config}:{home}/.config/opencode:ro",
             "--volume", f"{agents}:{home}/.config/agents:ro",
             *git_mounts,

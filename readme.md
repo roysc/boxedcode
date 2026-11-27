@@ -41,9 +41,13 @@ Add the URL and credentials printed by `connect` to Desktop.  Open `/workspace/P
 - Host `~/.config/opencode` and `~/.config/agents` mount read-only at matching absolute paths, preserving symlinks. The base `AGENTS.md` loads automatically.
 - User git config mounts read-only at `~/.gitconfig` and `~/.config/git` when present, so Git's own precedence applies in the container.
 - `container-instructions.md` mounts read-only at `/workspace/AGENTS.md` and loads through configured instructions, since discovery stops at the project root. Edit it to change container guidance.
-- Each project's persistent home volume stores conversations and provider credentials in `~/.local/share/opencode`, including `opencode.db`.  Removing containers preserves it; deleting the volume or VM does not.
+- Each project's conversations and provider credentials live on the host in `~/.local/state/opencode-podman/<project-key>/data`, mounted writable at `~/.local/share/opencode`, including `opencode.db`. Removing containers, volumes, or the VM preserves this data.
+- On the first `up` after upgrading, the wrapper stops the old container and copies existing OpenCode data from its home volume. The original volume remains intact. If migration fails, the old container stays stopped; fix the error and retry `up`.
+- Other home files and caches remain in the project's persistent Podman home volume.
 - Server passwords live on the host in `~/.local/state/opencode-podman`.
 
-Container identity follows the main project's absolute host path.  Override config and password locations with `OPENCODE_HOST_CONFIG` and `OPENCODE_HOST_STATE`. Read-only config may require preinstalled plugin dependencies.
+Container identity follows the main project's absolute host path. Override config and state locations with `OPENCODE_HOST_CONFIG` and `OPENCODE_HOST_STATE`. State includes server passwords and OpenCode data; keep it outside mounted workspaces. Back up data with the server stopped. Read-only config may require preinstalled plugin dependencies.
+
+On macOS, database access uses Podman's host file sharing. SQLite locking and performance depend on that filesystem.
 
 Containers run without root or capabilities, with a read-only image filesystem and localhost-only published ports. Network access remains enabled; mounted project files, including secrets and `.git`, remain accessible.
