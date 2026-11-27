@@ -44,9 +44,9 @@ lidded-code up projects/P --image localhost/opencode-dev:2.2.5
 - Host `~/.config/opencode` and `~/.config/agents` mount read-only at matching absolute paths, preserving symlinks. The base `AGENTS.md` loads automatically.
 - User git config mounts read-only at `~/.gitconfig` and `~/.config/git` when present, so Git's own precedence applies in the container.
 - The packaged `src/lidded_code/container-instructions.md` mounts read-only at `/workspace/AGENTS.md` and loads through configured instructions, since discovery stops at the project root. Edit it and reinstall to change container guidance.
-- Each project's conversations and provider credentials live on the host in `~/.local/state/opencode-podman/<project-key>/data`, mounted writable at `~/.local/share/opencode`, including `opencode.db`. Removing containers, volumes, or the VM preserves this data.
+- Each project's conversations and provider credentials live on the host in `~/.local/state/opencode-podman/<project-key>/data`, mounted writable at `/data/opencode`, including `opencode.db`. `XDG_DATA_HOME=/data` keeps this mount outside the home volume. Removing containers, volumes, or the VM preserves this data.
 - On the first `up` after upgrading, the wrapper stops the old container and copies existing OpenCode data from its home volume. The original volume remains intact. If migration fails, the old container stays stopped; fix the error and retry `up`.
-- Other home files and caches remain in the project's persistent Podman home volume.
+- State, caches, and other home files remain in the project's persistent Podman home volume. Startup needs no root helper or added capabilities.
 - Server passwords live on the host in `~/.local/state/opencode-podman`.
 
 Container identity follows the main project's absolute host path. Override config and state locations with `OPENCODE_HOST_CONFIG` and `OPENCODE_HOST_STATE`. State includes server passwords and OpenCode data; keep it outside mounted workspaces. Back up data with the server stopped. Read-only config may require preinstalled plugin dependencies.

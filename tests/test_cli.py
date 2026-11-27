@@ -30,7 +30,7 @@ def launch(tmp_path):
         "    sys.exit(int(os.environ['CONTAINER']))\n"
         "if args[:2] == ['volume', 'exists']:\n"
         "    sys.exit(int(os.environ['VOLUME']))\n"
-        "if args[0] == 'run' and '--rm' in args:\n"
+        "if args[0] == 'run' and '/legacy' in ' '.join(args):\n"
         "    for value in args:\n"
         "        if value.endswith(':/data:rw'):\n"
         "            target = pathlib.Path(value[:-9])\n"
@@ -73,12 +73,21 @@ def test_host_storage(launch, container, volume):
     assert data.is_dir()
     assert (data / "opencode.db").exists() == (volume == 0)
     server = next(call for call in calls if "--detach" in call)
-    assert any(value.startswith(f"{data}:") for value in server)
+    assert f"{data}:/data/opencode:rw" in server
+    assert "XDG_DATA_HOME=/data" in server
+    assert not any(
+        "/.local/share/opencode:" in value for value in server
+    )
     instructions = next(
         value.removesuffix(":/workspace/AGENTS.md:ro")
         for value in server if value.endswith(":/workspace/AGENTS.md:ro")
     )
     assert Path(instructions).is_file()
+    for call in calls:
+        if call[0] == "run":
+            assert "--user=1000:1000" in call
+            assert "--cap-drop=all" in call
+            assert not any(value.startswith("--cap-add") for value in call)
     if container == 0:
         stop = next(i for i, call in enumerate(calls) if call[0] == "stop")
         copy = next(i for i, call in enumerate(calls) if "--rm" in call)
@@ -95,7 +104,7 @@ def test_existing_storage(launch):
     result, calls = run()
     assert result.returncode == 0, result.stderr
     assert database.read_text() == "existing"
-    assert not any("--rm" in call for call in calls)
+    assert not any("/legacy" in " ".join(call) for call in calls)
     assert not any(call[0] == "stop" for call in calls)
 
 
