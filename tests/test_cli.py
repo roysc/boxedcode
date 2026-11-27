@@ -55,7 +55,7 @@ def launch(tmp_path):
             "MIGRATION": str(migration),
         }
         result = subprocess.run(
-            [sys.executable, "-m", "lidded_code", "up", str(project)],
+            [sys.executable, "-m", "boxedcode", "up", str(project)],
             env=environment, capture_output=True, text=True,
         )
         calls = [json.loads(line) for line in log.read_text().splitlines()]
@@ -121,8 +121,8 @@ def test_failed_migration(launch):
 @pytest.mark.parametrize(
     "command",
     [
-        ["lidded-code"],
-        [sys.executable, "-m", "lidded_code"],
+        ["boxedcode"],
+        [sys.executable, "-m", "boxedcode"],
         [sys.executable, str(Path(__file__).resolve().parents[1] / "oc.py")],
     ],
 )
