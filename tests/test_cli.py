@@ -95,6 +95,26 @@ def test_host_storage(launch, container, volume):
         assert stop < copy < remove
 
 
+@pytest.mark.parametrize("shared", [False, True])
+def test_shared_environment(launch, shared):
+    run, state = launch
+    shared_env = state.parent / "shared.env"
+    if shared:
+        shared_env.parent.mkdir(parents=True, exist_ok=True)
+        shared_env.write_text("ANTHROPIC_API_KEY=test\n")
+    result, calls = run()
+    assert result.returncode == 0, result.stderr
+    server = next(call for call in calls if "--detach" in call)
+    env_files = [
+        value for index, value in enumerate(server)
+        if index and server[index - 1] == "--env-file"
+    ]
+    expected = [str(state / "server.env")]
+    if shared:
+        expected.insert(0, str(shared_env))
+    assert env_files == expected
+
+
 def test_existing_storage(launch):
     run, state = launch
     data = state / "data"

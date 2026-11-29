@@ -48,6 +48,7 @@ boxedcode up projects/P --image localhost/opencode-dev:2.2.5
 - On the first `up` after upgrading, the wrapper stops the old container and copies existing OpenCode data from its home volume. The original volume remains intact. If migration fails, the old container stays stopped; fix the error and retry `up`.
 - State, caches, and other home files remain in the project's persistent Podman home volume. Startup needs no root helper or added capabilities.
 - Server passwords live on the host in `~/.local/state/opencode-podman`.
+- Optional provider variables in `~/.local/state/opencode-podman/shared.env` apply to every project server; rerun `up` after changes.
 
 Container identity follows the main project's absolute host path. Override config and state locations with `OPENCODE_HOST_CONFIG` and `OPENCODE_HOST_STATE`. State includes server passwords and OpenCode data; keep it outside mounted workspaces. Back up data with the server stopped. Read-only config may require preinstalled plugin dependencies.
 

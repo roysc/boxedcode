@@ -81,6 +81,7 @@ def run():
     state = Path(os.environ.get(
         "OPENCODE_HOST_STATE", str(Path.home() / ".local/state/opencode-podman"),
     )) / key
+    shared = state.parent / "shared.env"
     credentials = state / "server.env"
     data = state / "data"
     if ":" in str(state.resolve()):
@@ -163,6 +164,7 @@ def run():
             "--env", "XDG_DATA_HOME=/data",
             "--env", f"XDG_STATE_HOME={home}/.local/state",
             "--env", f"XDG_CACHE_HOME={home}/.cache",
+            *(["--env-file", shared] if shared.is_file() else []),
             "--env-file", credentials,
             "--publish", f"127.0.0.1:{args.port or ''}:4096",
             "--volume", f"{name}-home:{home}:U",
