@@ -176,6 +176,7 @@ def run():
             *mounts,
             "--workdir", f"/workspace/{project.name}", args.image,
         )
+        print(name)
         print("Server starting; inspect logs before connecting")
         print(podman("port", name, "4096/tcp", capture=True).stdout.strip())
     elif args.action == "stop":
